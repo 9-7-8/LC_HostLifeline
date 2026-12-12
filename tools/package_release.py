@@ -38,7 +38,7 @@ assert "HostLifelineMod.Plugin" in classes, "ilspycmd listed no classes: " + lis
 test_code = [c for c in classes if any(w in c for w in TEST_WORDS)]
 assert not test_code, "the release DLL has test code: " + ", ".join(test_code)
 # and in the decompiled code: no test flags
-code = subprocess.run([ilspy, dll], capture_output=True, text=True, encoding="utf-8")
+code = subprocess.run([ilspy, dll], capture_output=True, text=True, encoding="utf-8", errors="replace")   # the console code page may not be UTF-8
 assert code.returncode == 0 and "class Plugin" in code.stdout, "ilspycmd could not decompile the DLL: " + code.stderr[-300:]
 found = sorted(set(re.findall(r"--hostlifeline-test|HL FACT|SelfTest|--hl-", code.stdout)))
 assert not found, "the release DLL has test code in it: " + ", ".join(found)

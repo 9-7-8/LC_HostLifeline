@@ -12,7 +12,8 @@ namespace HostLifelineMod
     /// networking after 10 s by default (SteamNetworkingUtils.Timeout, "TimeoutConnected"; the game's Facepunch
     /// transport never changes it), Unity's LAN transport after 30 s (UnityTransport.DisconnectTimeoutMS). Both are raised to
     /// StayConnectedSeconds just before this game hosts or joins. And every message that arrives is timed, so a guest knows how
-    /// long the host has been silent (the host sends a time sync at least once a second: Netcode's NetworkTimeSystem).</summary>
+    /// long the host has been silent (the host sends a time sync at least once a second: Netcode's NetworkTimeSystem), and a
+    /// guest held by the full freeze (Freeze) lets go as soon as the host speaks again.</summary>
     internal static class Connection
     {
         /// <summary>Time.realtimeSinceStartup of the last message from anyone (a guest only hears the host).</summary>
@@ -62,7 +63,13 @@ namespace HostLifelineMod
         [HarmonyPatch(typeof(NetworkConnectionManager), "HandleNetworkEvent"), HarmonyPrefix]
         static void Heard(NetworkEvent networkEvent)
         {
-            if (networkEvent == NetworkEvent.Data || networkEvent == NetworkEvent.Connect) LastHeard = Time.realtimeSinceStartup;
+            if (networkEvent == NetworkEvent.Data || networkEvent == NetworkEvent.Connect)
+            {
+                LastHeard = Time.realtimeSinceStartup;
+                // a held guest lets go before the host's first message is handled, so it lands on a normal game
+                if (Freeze.Active) Freeze.Release("the host is sending again");
+            }
+            else if (networkEvent == NetworkEvent.Disconnect && Freeze.Active) Freeze.Release("disconnected");
         }
     }
 }

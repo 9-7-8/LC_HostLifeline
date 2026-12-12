@@ -20,12 +20,22 @@ namespace HostLifelineMod
         internal int HostSilentTips, HostBackTips, MemoryTips, OwnFreezeTips, Frees;
         internal float LongestSilence;
 
-        void Awake() => Instance = this;
+        MathQuiz quiz;
+
+        void Awake()
+        {
+            Instance = this;
+            quiz = gameObject.AddComponent<MathQuiz>();
+        }
 
         void Update()
         {
             Recorder.Beat();
-            if (!Plugin.On) return;
+            if (!Plugin.On)
+            {
+                Waiting(false);
+                return;
+            }
             float now = Time.realtimeSinceStartup, dt = Time.unscaledDeltaTime;
             var nm = NetworkManager.Singleton;
             var sor = StartOfRound.Instance;
@@ -60,33 +70,56 @@ namespace HostLifelineMod
 
         /// <summary>A guest: the host sends at least one message a second, so silence longer than WarnAfterSeconds means its
         /// game has stopped. While the ship lands the host builds the moon and may go quiet for a while, so that wait is
-        /// three times as long.</summary>
+        /// three times as long. While it's silent: the warning pop-ups (HostNotRespondingWarning), the math problems
+        /// (MathProblems) and the full freeze (FreezeGuests), each if its setting is on.</summary>
         void Guest(NetworkManager nm, StartOfRound sor, float now)
         {
-            if (!Plugin.HostWarning.Value || nm == null || !nm.IsClient || nm.IsServer || !nm.IsConnectedClient || HUDManager.Instance == null || sor == null)
+            bool any = Plugin.HostWarning.Value || Plugin.MathProblems.Value || Plugin.FreezeGuests.Value;
+            if (!any || nm == null || !nm.IsClient || nm.IsServer || !nm.IsConnectedClient || HUDManager.Instance == null || sor == null)
             {
                 hostSilent = false;
+                Waiting(false);
                 return;
             }
             float silence = now - Connection.LastHeard;
             LongestSilence = Mathf.Max(LongestSilence, silence);
             bool landing = !sor.inShipPhase && !sor.shipHasLanded;
             float warn = Plugin.WarnAfterSeconds.Value * (landing ? 3f : 1f);
-            if (silence > warn && (!hostSilent || now >= silentRepeatAt))
+            if (silence > warn)
             {
-                hostSilent = true;
-                silentRepeatAt = now + RepeatSeconds;
-                HostSilentTips++;
-                Tip("HOST NOT RESPONDING", $"The host's game has stopped for {silence:0} s. Hang on, don't leave: you stay connected for up to {Plugin.StayConnectedSeconds.Value} s.");
-                Plugin.Log.LogWarning($"The host has sent nothing for {silence:0.0} s");
+                if (!hostSilent || now >= silentRepeatAt)
+                {
+                    hostSilent = true;
+                    silentRepeatAt = now + RepeatSeconds;
+                    if (Plugin.HostWarning.Value)
+                    {
+                        HostSilentTips++;
+                        Tip("HOST NOT RESPONDING", $"The host's game has stopped for {silence:0} s. Hang on, don't leave: you stay connected for up to {Plugin.StayConnectedSeconds.Value} s.");
+                    }
+                    Plugin.Log.LogWarning($"The host has sent nothing for {silence:0.0} s");
+                }
+                Waiting(true);
             }
             else if (hostSilent && silence < 1f)
             {
                 hostSilent = false;
-                HostBackTips++;
-                Tip("HOST IS BACK", "The host's game is running again.", false);
+                if (Plugin.HostWarning.Value)
+                {
+                    HostBackTips++;
+                    Tip("HOST IS BACK", "The host's game is running again.", false);
+                }
                 Plugin.Log.LogInfo("The host is sending again");
+                Waiting(false);
             }
+        }
+
+        /// <summary>The host is silent (or not any more): the full freeze and the math problems follow, each if its setting is
+        /// on. The freeze also lets go by itself the moment the host's first message arrives (Connection.Heard).</summary>
+        void Waiting(bool on)
+        {
+            if (on && Plugin.FreezeGuests.Value) Freeze.Engage();
+            else if (Freeze.Active) Freeze.Release(on ? "the setting was turned off" : "the host is back or you left");
+            if (quiz != null) quiz.Waiting = on && Plugin.MathProblems.Value;
         }
 
         void Memory(StartOfRound sor)

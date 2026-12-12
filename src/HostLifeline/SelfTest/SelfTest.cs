@@ -12,7 +12,10 @@ namespace HostLifelineMod
     /// --hl-freeze=N: the host stops its own game for N seconds (Thread.Sleep on the main thread, as a memory stall would)
     /// 20 s after landing. Run with two game copies over LAN: the guest must stay connected past the LAN transport's own
     /// 30 s, see "host not responding" and "host is back", and the host's recorder must write the freeze.
-    /// --hl-lowmem: the low-memory line is raised to 8192 MB, so the warning and the orbit clean-up happen.</summary>
+    /// --hl-lowmem: the low-memory line is raised to 8192 MB, so the warning and the orbit clean-up happen.
+    /// --hl-waiting (with --hl-freeze, on the guest): the math problems (5 s each) and the full freeze are turned on; the
+    /// guest checks it was held still, that damage did nothing while held, that problems and answers showed, and that it let
+    /// go when the host came back.</summary>
     internal static class SelfTest
     {
         static string Arg(string name) => Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith(name))?.Substring(name.Length);
@@ -23,6 +26,12 @@ namespace HostLifelineMod
         {
             if (!Environment.GetCommandLineArgs().Contains("--hostlifeline-test")) return;
             if (Environment.GetCommandLineArgs().Contains("--hl-lowmem")) Plugin.LowMemoryMB.Value = 8192;
+            if (Environment.GetCommandLineArgs().Contains("--hl-waiting"))
+            {
+                Plugin.MathProblems.Value = true;
+                Plugin.FreezeGuests.Value = true;
+                Plugin.MathSeconds.Value = 5f;
+            }
             go.AddComponent<Runner>();
             Plugin.Log.LogInfo("HL test on");
         }
@@ -64,7 +73,34 @@ namespace HostLifelineMod
                     }
                     else
                     {
-                        yield return new WaitForSecondsRealtime(freeze + 10f);
+                        bool waiting = Environment.GetCommandLineArgs().Contains("--hl-waiting");
+                        var me = GameNetworkManager.Instance.localPlayerController;
+                        float until = Time.realtimeSinceStartup + freeze + 10f, heldAt = -1f;
+                        Vector3 heldPos = default;
+                        bool sampled = false;
+                        while (Time.realtimeSinceStartup < until)
+                        {
+                            if (waiting && Freeze.Active && heldAt < 0f) { heldAt = Time.realtimeSinceStartup; heldPos = me.transform.position; }
+                            if (waiting && Freeze.Active && !sampled && heldAt > 0f && Time.realtimeSinceStartup - heldAt > 5f)
+                            {
+                                sampled = true;
+                                float drift = Vector3.Distance(heldPos, me.transform.position);
+                                Check("held_still", drift < 0.05f, $"moved {drift:0.000} m in 5 s while held");
+                                int hp = me.health;
+                                me.DamagePlayer(20);
+                                Check("damage_blocked", me.health == hp && !me.isPlayerDead, $"health {hp} -> {me.health}, {Freeze.Blocked} blocked");
+                                Check("death_not_allowed", !me.AllowPlayerDeath(), "AllowPlayerDeath while held");
+                            }
+                            yield return null;
+                        }
+                        if (waiting)
+                        {
+                            Check("freeze_engaged", Freeze.Times > 0 && sampled, $"{Freeze.Times} freezes");
+                            Check("freeze_released", !Freeze.Active, "let go after the host came back");
+                            Check("death_allowed_again", me.isPlayerDead || me.AllowPlayerDeath(), "AllowPlayerDeath after");
+                            Check("math_shown", MathQuiz.Instance != null && MathQuiz.Instance.Shown > 0, $"{MathQuiz.Instance?.Shown} problems");
+                            Check("math_answered", MathQuiz.Instance != null && MathQuiz.Instance.Answered > 0, $"{MathQuiz.Instance?.Answered} answers");
+                        }
                         Fact("longest_silence", $"{Watch.Instance.LongestSilence:0.0} s");
                         Check("still_connected", nm.IsConnectedClient && !nm.ShutdownInProgress, $"connected {nm.IsConnectedClient}");
                         Check("host_silent_tip", Watch.Instance.HostSilentTips > 0, $"{Watch.Instance.HostSilentTips} pop-ups");

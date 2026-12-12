@@ -4,7 +4,7 @@ A Lethal Company (v81) BepInEx mod that keeps the lobby together when a player's
 
 **Install on every player.** Each side of a connection uses its own player's setting.
 
-Version 0.1.0 (GitHub pre-release 2026-12-12; not on Thunderstore). Licence: see `LICENSE`.
+Version 0.2.0 (GitHub pre-release 2026-12-12; not on Thunderstore). Licence: see `LICENSE`.
 
 ## What it does
 
@@ -17,6 +17,14 @@ Version 0.1.0 (GitHub pre-release 2026-12-12; not on Thunderstore). Licence: see
 4. **Freeing memory in orbit.** While memory is low and the ship is in orbit, `Resources.UnloadUnusedAssets` and a garbage collection run once per orbit.
 5. **Freeze recorder.** A background thread watches the main thread (a beat every frame). When it stops for `FreezeSeconds` (3 s), the thread writes to `BepInEx/HostLifeline-freezes.txt` at once: the time, free memory, whether this game hosts, what it was doing (orbit, landed on which moon, held item, dead), and the last 25 log lines before it. When the game runs again it writes how long the freeze lasted. A freeze of 10 s or more also shows the tip "YOUR GAME FROZE" with the free memory. Start-up loading isn't recorded (the recorder starts once the main menu has been up for 5 s).
 
+6. **Math problems while waiting (optional, off by default).** `MathProblems`: while the host is silent (the same `WarnAfterSeconds` wait as the pop-up), a guest sees a panel at the top of the screen (its own overlay canvas, the game's HUD font, hidden while the pause menu is open) with a math problem for `MathSeconds` (30 s), then its answer for 6 s, then the next. Three kinds, equally often: single-digit multiplication (2-9 x 2-9), a single digit to a single-digit power (2-9 to the power 2-9; the biggest, 9^9, is 387,420,489), and division that comes out whole (a one-, two- or three-digit number, each length equally often, divided by 2-12, answer at least 2). The same problem never comes twice in a row. When the host is back, the problem on screen shows its answer for 5 s and the panel goes away.
+7. **Full freeze while waiting (optional, off by default).** Monsters and traps run on the host, so they already stop while the host's game is stopped; but a guest's own game keeps running, and the guest's player can still walk, fall and get hurt on their side. `FullFreeze`: while the host is silent, on that guest only:
+   - their player stands still: `PlayerControllerB.Update` (movement, gravity, look, sinking, drowning) is skipped for the local player, and the input callbacks for jumping, crouching, emotes, interacting, using, dropping, scrolling, inspecting items do nothing. The pause menu still opens, so leaving still works.
+   - nothing can hurt them: `AllowPlayerDeath` answers false for the local player, and `DamagePlayer` / `KillPlayer` do nothing for the local player (fall damage, monsters, mines, turrets, spike traps, modded damage).
+   - their side of the monsters and traps stands still: every `EnemyAI`, `Turret` and `SpikeRoofTrap` behaviour is switched off and every enemy's `NavMeshAgent` stopped.
+   - It lets go the moment the host's first message arrives (in the `HandleNetworkEvent` prefix, before that message is handled), so whatever the host sends next lands on a normal game; also on disconnect, leaving, or turning the setting off. Nothing the host knows about is changed (no position, health or state is set), so there is nothing to resync.
+   - The modpack turns both of these on; the mod's own default is off.
+
 What it can't do: un-freeze a game. When a computer runs out of memory, the whole game stops, not one action. This mod keeps everyone connected until it comes back, tells them what's going on, and leaves a record of the cause.
 
 ## Settings (`BepInEx/config/nine78.hostlifeline.cfg`, all in LethalConfig)
@@ -27,6 +35,9 @@ What it can't do: un-freeze a game. When a computer runs out of memory, the whol
 | Connection | StayConnectedSeconds | 60 (10-300) | How long a silent connection is kept open. Takes effect at the next host or join. |
 | Warnings | HostNotRespondingWarning | true | Guests: the "host not responding" and "host is back" tips. |
 | Warnings | WarnAfterSeconds | 5 (2-30) | Host silence before the tip. |
+| WhileHostIsFrozen | MathProblems | false | Guests: math problems on screen while the host is silent. |
+| WhileHostIsFrozen | MathSeconds | 30 (5-120) | How long each problem shows before its answer. |
+| WhileHostIsFrozen | FullFreeze | false | Guests: hold your player, block all damage and death, and pause your side of monsters and traps while the host is silent. |
 | Warnings | LowMemoryWarning | true | The low-memory tip. |
 | Warnings | LowMemoryMB | 1500 | Free memory below which it warns and frees memory in orbit. |
 | Memory | FreeMemoryInOrbit | true | Free unused memory once per orbit while memory is low. |
@@ -39,13 +50,19 @@ What it can't do: un-freeze a game. When a computer runs out of memory, the whol
 |---|---|---|
 | `Netcode.Transports.Facepunch.FacepunchTransport.StartClient` / `.StartServer` | prefix | Raise Steam's connection wait. |
 | `Unity.Netcode.Transports.UTP.UnityTransport.StartClient` / `.StartServer` | prefix | Raise the LAN connection wait. |
-| `Unity.Netcode.NetworkConnectionManager.HandleNetworkEvent` (internal) | prefix | Time the last message received. |
+| `Unity.Netcode.NetworkConnectionManager.HandleNetworkEvent` (internal) | prefix | Time the last message received; let go of the full freeze when the host speaks again. |
+| `GameNetcodeStuff.PlayerControllerB.Update` | prefix | Full freeze: skipped for the held local player only. |
+| `PlayerControllerB.AllowPlayerDeath` | postfix | Full freeze: false for the held local player. |
+| `PlayerControllerB.DamagePlayer` / `.KillPlayer` | prefix | Full freeze: do nothing for the held local player. |
+| `PlayerControllerB.Jump_performed`, `Crouch_performed`, `Interact_performed`, `ActivateItem_performed`, `Discard_performed`, `ItemSecondaryUse_performed`, `ItemTertiaryUse_performed`, `QEItemInteract_performed`, `ScrollMouse_performed`, `UseUtilitySlot_performed`, `InspectItem_performed`, `Emote1_performed`, `Emote2_performed` | prefix | Full freeze: do nothing for the held local player. |
+
+All the full-freeze patches check one flag and do nothing unless that guest is held, so with `FullFreeze` off they change nothing.
 
 Pop-ups use the game's own `HUDManager.DisplayTip` (red warning look). LobbyCompatibility: listed as client-side (it changes nothing in the game, only how long each side waits).
 
 ## Source files
 
-`Plugin.cs` (settings), `Connection.cs` (connection waits, message timing), `Watch.cs` (pop-ups, memory, clean-up), `Recorder.cs` (watchdog thread, log tail, free memory), `LethalConfigSupport.cs`, `LobbyCompat.cs`. `SelfTest/SelfTest.cs` is the game test, Debug builds only (`tools/package_release.py` refuses a release DLL with test code).
+`Plugin.cs` (settings), `Connection.cs` (connection waits, message timing), `Watch.cs` (pop-ups, memory, clean-up), `Freeze.cs` (the full freeze), `MathQuiz.cs` (the problems and their panel), `Recorder.cs` (watchdog thread, log tail, free memory), `LethalConfigSupport.cs`, `LobbyCompat.cs`. `SelfTest/SelfTest.cs` is the game test, Debug builds only (`tools/package_release.py` refuses a release DLL with test code).
 
 ## How it was tested
 
@@ -53,4 +70,4 @@ See `TESTING.md`. Two game copies over LAN on one PC (Modpack Builder's `lan.py`
 - With the mod: the guest stayed connected, saw "host not responding" 5 times and "host is back" once; the host's recorder wrote the freeze. All checks passed.
 - Control, the wait left at the game's own 30 s: the guest was dropped ("The server host disconnected"), as in a real game.
 
-Not tested yet: the Steam path with two real players (Steam allows one copy per PC), and a real out-of-memory freeze.
+Not tested yet: the Steam path with two real players (Steam allows one copy per PC), and a real out-of-memory freeze. 0.2.0's math problems and full freeze are built but not yet run in game (Debug test flag: `--hl-waiting` with `--hl-freeze=40` on both copies; see `SelfTest.cs`). The problem maker was checked on its own (200,000 problems: every kind in range, every division whole, no repeats).

@@ -14,12 +14,12 @@ namespace HostLifelineMod
     [BepInDependency(LobbyCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.hostlifeline", Name = "Host Lifeline", Version = "0.1.0";
+        public const string Guid = "nine78.hostlifeline", Name = "Host Lifeline", Version = "0.2.0";
         internal const string Description = "Keeps the lobby together when the host's game freezes for a while: everyone stays connected longer, friends see a warning, the host gets a low-memory warning, and freezes are recorded.";
         internal static ManualLogSource Log;
-        internal static ConfigEntry<bool> Enabled, HostWarning, MemoryWarning, FreeInOrbit, Record;
+        internal static ConfigEntry<bool> Enabled, HostWarning, MemoryWarning, FreeInOrbit, Record, MathProblems, FreezeGuests;
         internal static ConfigEntry<int> StayConnectedSeconds, LowMemoryMB;
-        internal static ConfigEntry<float> WarnAfterSeconds, FreezeSeconds;
+        internal static ConfigEntry<float> WarnAfterSeconds, FreezeSeconds, MathSeconds;
 
         internal static bool On => Enabled == null || Enabled.Value;
 
@@ -36,6 +36,12 @@ namespace HostLifelineMod
             WarnAfterSeconds = Config.Bind("Warnings", "WarnAfterSeconds", 5f, new ConfigDescription(
                 "How long the host must be silent before guests see the warning, in seconds. The host sends something at least once a second, so a few seconds of silence means its game has stopped.",
                 new AcceptableValueRange<float>(2f, 30f)));
+            MathProblems = Config.Bind("WhileHostIsFrozen", "MathProblems", false,
+                "When you're a guest and the host's game has stopped (after WarnAfterSeconds of silence), show math problems at the top of the screen to pass the time: single-digit multiplication, a single digit to a single-digit power, or division that comes out whole (a one- to three-digit number divided by 2-12). Each shows for MathSeconds, then its answer. They stop when the host is back.");
+            MathSeconds = Config.Bind("WhileHostIsFrozen", "MathSeconds", 30f, new ConfigDescription(
+                "How long each math problem shows before its answer, in seconds.", new AcceptableValueRange<float>(5f, 120f)));
+            FreezeGuests = Config.Bind("WhileHostIsFrozen", "FullFreeze", false,
+                "When you're a guest and the host's game has stopped (after WarnAfterSeconds of silence), freeze your side of the game so nobody can die or get hurt while waiting: your player stands still (no walking, falling, jumping or using items; the menu still opens), no damage or death can happen to you (fall damage, monsters, traps), and your side of the monsters, turrets and spike traps stands still. It lets go the moment the host's game sends again. Nothing the host knows about is changed, so nothing gets out of step.");
             MemoryWarning = Config.Bind("Warnings", "LowMemoryWarning", true,
                 "Show a warning pop-up when the computer is low on free memory (RAM). Running out of memory is the most common reason a heavily modded game freezes. Closing other programs (a web browser, for example) helps.");
             LowMemoryMB = Config.Bind("Warnings", "LowMemoryMB", 1500, new ConfigDescription(
@@ -50,11 +56,12 @@ namespace HostLifelineMod
 
             LethalConfigSupport.TryRegister(Config, Description, Logger,
                 "General/Enabled", "Connection/StayConnectedSeconds", "Warnings/HostNotRespondingWarning", "Warnings/WarnAfterSeconds",
-                "Warnings/LowMemoryWarning", "Warnings/LowMemoryMB", "Memory/FreeMemoryInOrbit", "Recorder/RecordFreezes", "Recorder/FreezeSeconds");
+                "WhileHostIsFrozen/MathProblems", "WhileHostIsFrozen/MathSeconds", "WhileHostIsFrozen/FullFreeze", "Warnings/LowMemoryWarning", "Warnings/LowMemoryMB", "Memory/FreeMemoryInOrbit", "Recorder/RecordFreezes", "Recorder/FreezeSeconds");
             LobbyCompat.TryRegister(Logger);
 
             var harmony = new Harmony(Guid);
             harmony.PatchAll(typeof(Connection));
+            Freeze.Patch(harmony);
             Recorder.Start();
             var go = new GameObject("HostLifeline") { hideFlags = HideFlags.HideAndDontSave };
             DontDestroyOnLoad(go);
