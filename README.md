@@ -4,7 +4,7 @@ A Lethal Company (v81) BepInEx mod that keeps the lobby together when a player's
 
 **Install on every player.** Each side of a connection uses its own player's setting.
 
-Version 0.1.0, not released yet. Licence: see `LICENSE`.
+Version 0.1.0 (GitHub pre-release 2026-12-12; not on Thunderstore). Licence: see `LICENSE`.
 
 ## What it does
 
