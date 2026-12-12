@@ -36,6 +36,33 @@ namespace HostLifelineMod
             Plugin.Log.LogInfo("HL test on");
         }
 
+        /// <summary>10,000 problems from fixed seeds: every answer a whole number 0-999, every division whole, each kind
+        /// about a third.</summary>
+        static void CheckProblems()
+        {
+            int bad = 0, n = 0;
+            var kinds = new int[3];
+            long biggest = 0;
+            for (int seed = 1; seed <= 10; seed++)
+            {
+                var r = new System.Random(seed);
+                Problem last = default;
+                for (int i = 0; i < 1000; i++, n++)
+                {
+                    var p = Problems.Next(r, last);
+                    last = p;
+                    kinds[(int)p.Kind]++;
+                    biggest = Math.Max(biggest, p.Answer);
+                    bool ok = p.Answer >= 0 && p.Answer <= Problems.MaxAnswer
+                        && (p.Kind != Problem.Op.Divide || (p.B != 0 && p.A <= 999 && p.A % p.B == 0 && p.A / p.B == p.Answer));
+                    if (!ok) { bad++; Fact("bad_problem", MathQuiz.Plain(p)); }
+                }
+            }
+            bool fair = kinds.All(k => k > n / 3 - n / 20 && k < n / 3 + n / 20);
+            Check("math_answers_whole_0_999", bad == 0 && fair,
+                $"{n} problems, {bad} out of range, biggest answer {biggest}, kinds {string.Join("/", kinds)}");
+        }
+
         sealed class Runner : MonoBehaviour
         {
             bool started;
@@ -56,6 +83,7 @@ namespace HostLifelineMod
                     $"Steam {Connection.SteamTimeoutSet} ms, LAN {Connection.LanTimeoutSet} ms, wanted {Plugin.StayConnectedSeconds.Value * 1000} ms");
                 Fact("free_mb", Recorder.FreeMB());
                 Check("free_memory_read", Recorder.FreeMB() > 0, $"{Recorder.FreeMB()} MB");
+                CheckProblems();
 
                 int.TryParse(Arg("--hl-freeze=") ?? "0", out int freeze);
                 if (freeze > 0)

@@ -14,7 +14,7 @@ namespace HostLifelineMod
     [BepInDependency(LobbyCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.hostlifeline", Name = "Host Lifeline", Version = "0.2.0";
+        public const string Guid = "nine78.hostlifeline", Name = "Host Lifeline", Version = "0.2.1";
         internal const string Description = "Keeps the lobby together when the host's game freezes for a while: everyone stays connected longer, friends see a warning, the host gets a low-memory warning, and freezes are recorded.";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, HostWarning, MemoryWarning, FreeInOrbit, Record, MathProblems, FreezeGuests;
@@ -37,7 +37,7 @@ namespace HostLifelineMod
                 "How long the host must be silent before guests see the warning, in seconds. The host sends something at least once a second, so a few seconds of silence means its game has stopped.",
                 new AcceptableValueRange<float>(2f, 30f)));
             MathProblems = Config.Bind("WhileHostIsFrozen", "MathProblems", false,
-                "When you're a guest and the host's game has stopped (after WarnAfterSeconds of silence), show math problems at the top of the screen to pass the time: single-digit multiplication, a single digit to a single-digit power, or division that comes out whole (a one- to three-digit number divided by 2-12). Each shows for MathSeconds, then its answer. They stop when the host is back.");
+                "When you're a guest and the host's game has stopped (after WarnAfterSeconds of silence), show math problems at the top of the screen to pass the time: single-digit multiplication, a single digit to a single-digit power, or division that comes out whole (a one- to three-digit number divided by 2-12). Every answer is a whole number of at most three digits (999 or less). Each shows for MathSeconds, then its answer. They stop when the host is back.");
             MathSeconds = Config.Bind("WhileHostIsFrozen", "MathSeconds", 30f, new ConfigDescription(
                 "How long each math problem shows before its answer, in seconds.", new AcceptableValueRange<float>(5f, 120f)));
             FreezeGuests = Config.Bind("WhileHostIsFrozen", "FullFreeze", false,

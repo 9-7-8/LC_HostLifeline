@@ -16,12 +16,31 @@ namespace HostLifelineMod
 
     /// <summary>The problems (no Unity in here, so they can be checked on their own): one of three kinds, equally often.
     /// - single-digit multiplication: 2-9 × 2-9;
-    /// - a single digit to a single-digit power: 2-9 to the power 2-9;
+    /// - a single digit to a single-digit power, only where the answer has at most three digits (at most 999): the base
+    ///   2-9 equally often, then a power from 2 up to that base's largest (2^9, 3^6, 4^4, 5^4, 6^3, 7^3, 8^3, 9^3);
     /// - division that comes out whole: a one-, two- or three-digit number (each length equally often) divided by 2-12,
     ///   the answer a whole number of at least 2.
+    /// Every answer is a whole number from 0 to 999 (<see cref="MaxAnswer"/>): no decimals, nothing past three digits.
     /// The same problem never comes twice in a row.</summary>
     internal static class Problems
     {
+        /// <summary>The largest answer any problem may have: three digits.</summary>
+        internal const int MaxAnswer = 999;
+
+        /// <summary>For each base (index 2-9): the largest power whose answer is at most <see cref="MaxAnswer"/>.</summary>
+        static readonly int[] MaxPower = MakeMaxPower();
+        static int[] MakeMaxPower()
+        {
+            var m = new int[10];
+            for (int a = 2; a <= 9; a++)
+            {
+                int b = 1, v = a;
+                while (b < 9 && v * a <= MaxAnswer) { v *= a; b++; }
+                m[a] = b;
+            }
+            return m;
+        }
+
         internal static Problem Next(System.Random r, Problem last = default)
         {
             for (int tries = 0; ; tries++)
@@ -42,7 +61,7 @@ namespace HostLifelineMod
                 }
                 case 1:
                 {
-                    int a = r.Next(2, 10), b = r.Next(2, 10);
+                    int a = r.Next(2, 10), b = r.Next(2, MaxPower[a] + 1);
                     long v = 1;
                     for (int i = 0; i < b; i++) v *= a;
                     return new Problem { Kind = Problem.Op.Power, A = a, B = b, Answer = v };
