@@ -1,0 +1,20 @@
+# Host Lifeline
+
+**Stop losing the whole lobby when the host's game hitches.**
+
+You're deep in a run, the host picks something up, their game freezes for fifteen seconds, and everyone gets kicked back to the main menu with "The server host disconnected." The ship, the scrap, the run: gone. In a heavy modpack, on a computer short on memory, it can happen a few times a night.
+
+Host Lifeline keeps everyone together:
+
+- **Nobody gets kicked for a freeze.** The game normally gives up on a silent host after 10 seconds over Steam (30 over LAN). Host Lifeline waits 60 seconds (your choice, up to 5 minutes), so a frozen host comes back to the same lobby.
+- **Friends know what's happening.** When the host's game stops, guests see a red pop-up: *HOST NOT RESPONDING, hang on, don't leave*. When it runs again: *HOST IS BACK*.
+- **A warning before it happens.** Low on memory, the most common cause of freezes in big modpacks? You get a pop-up telling you to close other programs, and the mod frees unused memory while the ship is in orbit.
+- **Find the cause.** Every freeze is written to `BepInEx/HostLifeline-freezes.txt`: when, how long, free memory, and what the game was doing.
+
+**Everyone in the lobby should install it**: each player's game decides how long it waits.
+
+All settings are in **LethalConfig**. Pop-ups use the game's own tips.
+
+## Testing
+
+Tested with two copies of the game over LAN: the host froze for 40 seconds and the guest stayed in the lobby (without the mod, the guest was kicked at 30 seconds). Not yet played by two people over Steam.

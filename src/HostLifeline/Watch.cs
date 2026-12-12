@@ -1,0 +1,139 @@
+using System;
+using System.Collections;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace HostLifelineMod
+{
+    /// <summary>Runs every frame: beats for the recorder, tells a guest when the host has gone silent (and when it's back),
+    /// warns when free memory is low, frees unused memory once per orbit while it's low, and tells you after your own game
+    /// froze for a long time. Every pop-up is the game's own tip (HUDManager.DisplayTip), in its red warning look.</summary>
+    internal sealed class Watch : MonoBehaviour
+    {
+        const float RepeatSeconds = 8f, MemoryEverySeconds = 5f, MemoryWarnGap = 300f, OwnFreezeTipSeconds = 10f;
+        internal static Watch Instance;
+        bool hostSilent;
+        float silentRepeatAt, memoryAt, memoryWarnAt = -999f;
+        bool freedThisOrbit;
+        float menuSeen = -1f;
+        internal int FreeMB = -1;
+        internal int HostSilentTips, HostBackTips, MemoryTips, OwnFreezeTips, Frees;
+        internal float LongestSilence;
+
+        void Awake() => Instance = this;
+
+        void Update()
+        {
+            Recorder.Beat();
+            if (!Plugin.On) return;
+            float now = Time.realtimeSinceStartup, dt = Time.unscaledDeltaTime;
+            var nm = NetworkManager.Singleton;
+            var sor = StartOfRound.Instance;
+            Recorder.Hosting = nm != null && nm.IsServer;
+            Recorder.Doing = Doing(sor);
+            if (!Recorder.Armed && GameNetworkManager.Instance != null)
+            {
+                if (menuSeen < 0f) menuSeen = now;
+                else if (now - menuSeen > 5f) Recorder.Armed = true;
+            }
+            try
+            {
+                if (Recorder.Armed && dt > Plugin.FreezeSeconds.Value) OwnFreeze(dt);
+                // our own game was stopped: it heard nothing because it wasn't listening, not because the host went quiet
+                if (dt > 1f) Connection.LastHeard = now;
+                Guest(nm, sor, now);
+                if (now >= memoryAt) { memoryAt = now + MemoryEverySeconds; Memory(sor); }
+                if (sor != null && !sor.inShipPhase) freedThisOrbit = false;
+            }
+            catch (Exception e) { Plugin.Log.LogError("Host Lifeline: " + e); }
+        }
+
+        static string Doing(StartOfRound sor)
+        {
+            if (sor == null) return "in the menus";
+            var p = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            string where = sor.inShipPhase ? "in orbit" : sor.shipHasLanded ? $"landed on {sor.currentLevel?.PlanetName}" : sor.shipIsLeaving ? "taking off" : "landing";
+            string held = p != null && p.currentlyHeldObjectServer != null ? $", holding {p.currentlyHeldObjectServer.itemProperties?.itemName}" : "";
+            string dead = p != null && p.isPlayerDead ? ", dead" : "";
+            return where + held + dead;
+        }
+
+        /// <summary>A guest: the host sends at least one message a second, so silence longer than WarnAfterSeconds means its
+        /// game has stopped. While the ship lands the host builds the moon and may go quiet for a while, so that wait is
+        /// three times as long.</summary>
+        void Guest(NetworkManager nm, StartOfRound sor, float now)
+        {
+            if (!Plugin.HostWarning.Value || nm == null || !nm.IsClient || nm.IsServer || !nm.IsConnectedClient || HUDManager.Instance == null || sor == null)
+            {
+                hostSilent = false;
+                return;
+            }
+            float silence = now - Connection.LastHeard;
+            LongestSilence = Mathf.Max(LongestSilence, silence);
+            bool landing = !sor.inShipPhase && !sor.shipHasLanded;
+            float warn = Plugin.WarnAfterSeconds.Value * (landing ? 3f : 1f);
+            if (silence > warn && (!hostSilent || now >= silentRepeatAt))
+            {
+                hostSilent = true;
+                silentRepeatAt = now + RepeatSeconds;
+                HostSilentTips++;
+                Tip("HOST NOT RESPONDING", $"The host's game has stopped for {silence:0} s. Hang on, don't leave: you stay connected for up to {Plugin.StayConnectedSeconds.Value} s.");
+                Plugin.Log.LogWarning($"The host has sent nothing for {silence:0.0} s");
+            }
+            else if (hostSilent && silence < 1f)
+            {
+                hostSilent = false;
+                HostBackTips++;
+                Tip("HOST IS BACK", "The host's game is running again.", false);
+                Plugin.Log.LogInfo("The host is sending again");
+            }
+        }
+
+        void Memory(StartOfRound sor)
+        {
+            FreeMB = Recorder.FreeMB();
+            if (FreeMB < 0 || FreeMB >= Plugin.LowMemoryMB.Value) return;
+            float now = Time.realtimeSinceStartup;
+            bool inGame = HUDManager.Instance != null && sor != null && GameNetworkManager.Instance?.localPlayerController != null;
+            if (Plugin.MemoryWarning.Value && inGame && now >= memoryWarnAt)
+            {
+                memoryWarnAt = now + MemoryWarnGap;
+                MemoryTips++;
+                Tip("LOW MEMORY", $"Only {FreeMB} MB of memory free. The game may freeze. Close other programs, like a web browser.");
+                Plugin.Log.LogWarning($"Low memory: {FreeMB} MB free");
+            }
+            if (Plugin.FreeInOrbit.Value && sor != null && sor.inShipPhase && !freedThisOrbit)
+            {
+                freedThisOrbit = true;
+                StartCoroutine(Free());
+            }
+        }
+
+        IEnumerator Free()
+        {
+            int before = Recorder.FreeMB();
+            var t = Time.realtimeSinceStartup;
+            yield return Resources.UnloadUnusedAssets();
+            GC.Collect();
+            Frees++;
+            Plugin.Log.LogInfo($"Freed unused memory in orbit: {before} -> {Recorder.FreeMB()} MB free ({(Time.realtimeSinceStartup - t) * 1000f:0} ms)");
+        }
+
+        /// <summary>Our own game just ran again after a long stop. Always logged; a pop-up only when it was long (loading a
+        /// moon can stop a slow computer for a few seconds, and that needs no pop-up).</summary>
+        void OwnFreeze(float seconds)
+        {
+            int mb = Recorder.FreeMB();
+            Plugin.Log.LogWarning($"Your game was stopped for {seconds:0.0} s (free memory now {mb} MB); see {Recorder.File}");
+            if (seconds < OwnFreezeTipSeconds || HUDManager.Instance == null || StartOfRound.Instance == null) return;
+            OwnFreezeTips++;
+            Tip("YOUR GAME FROZE", $"for {seconds:0} s, with {mb} MB of memory free." + (mb >= 0 && mb < Plugin.LowMemoryMB.Value ? " Close other programs, like a web browser." : ""));
+        }
+
+        internal static void Tip(string header, string body, bool warning = true)
+        {
+            try { HUDManager.Instance?.DisplayTip(header, body, warning); }
+            catch (Exception e) { Plugin.Log.LogWarning("Couldn't show a pop-up: " + e.Message); }
+        }
+    }
+}
