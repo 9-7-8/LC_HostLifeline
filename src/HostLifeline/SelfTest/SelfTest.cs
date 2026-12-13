@@ -79,8 +79,8 @@ namespace HostLifelineMod
                 Fact("role", host ? "host" : "guest");
                 Fact("transport", nm.NetworkConfig.NetworkTransport.GetType().Name);
                 Fact("timeouts", $"Steam {Connection.SteamTimeoutSet} ms, LAN {Connection.LanTimeoutSet} ms");
-                Check("connection_wait", Math.Max(Connection.SteamTimeoutSet, Connection.LanTimeoutSet) >= Plugin.StayConnectedSeconds.Value * 1000,
-                    $"Steam {Connection.SteamTimeoutSet} ms, LAN {Connection.LanTimeoutSet} ms, wanted {Plugin.StayConnectedSeconds.Value * 1000} ms");
+                Check("connection_wait", Math.Max(Connection.SteamTimeoutSet, Connection.LanTimeoutSet) >= (nm.IsServer ? Plugin.WaitForGuestSeconds.Value : Plugin.WaitForHostSeconds.Value) * 1000,
+                    $"Steam {Connection.SteamTimeoutSet} ms, LAN {Connection.LanTimeoutSet} ms, wanted {(nm.IsServer ? Plugin.WaitForGuestSeconds.Value : Plugin.WaitForHostSeconds.Value) * 1000} ms");
                 Fact("free_mb", Recorder.FreeMB());
                 Check("free_memory_read", Recorder.FreeMB() > 0, $"{Recorder.FreeMB()} MB");
                 CheckProblems();

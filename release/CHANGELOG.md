@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+- A guest whose game crashed now leaves the lobby after about 10 s instead of a minute. The one connection wait is split in two: `WaitForHostSeconds` (60 s, how long a guest waits for a silent host) and `WaitForGuestSeconds` (10 s, the game's own Steam wait: how long the host keeps a silent guest). New keys, so existing cfg files get these defaults; the old `StayConnectedSeconds` is no longer used.
+- The host's own freezes don't count toward a guest's wait (over Steam, Steam's own thread keeps hearing the guests; over LAN, the transport's clock now moves at most 1 s per frame).
+- The host's log names each guest dropped for silence ("Dropped silent guest ...").
+
 ## 0.2.1
 - Math problems: every answer is now a whole number of at most three digits (999 or less). Powers only go as high as that allows (2^9, 3^6, 4^4, 5^4, 6^3, 7^3, 8^3, 9^3; before, up to 9^9). Multiplication and division were already within it. The three kinds still come equally often.
 

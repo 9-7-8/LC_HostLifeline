@@ -50,7 +50,7 @@ namespace HostLifelineMod
             {
                 if (Recorder.Armed && dt > Plugin.FreezeSeconds.Value) OwnFreeze(dt);
                 // our own game was stopped: it heard nothing because it wasn't listening, not because the host went quiet
-                if (dt > 1f) Connection.LastHeard = now;
+                if (dt > 1f) Connection.OwnFreeze(dt);
                 Guest(nm, sor, now);
                 if (now >= memoryAt) { memoryAt = now + MemoryEverySeconds; Memory(sor); }
                 if (sor != null && !sor.inShipPhase) freedThisOrbit = false;
@@ -94,7 +94,7 @@ namespace HostLifelineMod
                     if (Plugin.HostWarning.Value)
                     {
                         HostSilentTips++;
-                        Tip("HOST NOT RESPONDING", $"The host's game has stopped for {silence:0} s. Hang on, don't leave: you stay connected for up to {Plugin.StayConnectedSeconds.Value} s.");
+                        Tip("HOST NOT RESPONDING", $"The host's game has stopped for {silence:0} s. Hang on, don't leave: you stay connected for up to {Plugin.WaitForHostSeconds.Value} s.");
                     }
                     Plugin.Log.LogWarning($"The host has sent nothing for {silence:0.0} s");
                 }

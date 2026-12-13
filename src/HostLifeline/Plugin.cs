@@ -14,11 +14,11 @@ namespace HostLifelineMod
     [BepInDependency(LobbyCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.hostlifeline", Name = "Host Lifeline", Version = "0.2.1";
+        public const string Guid = "nine78.hostlifeline", Name = "Host Lifeline", Version = "0.2.2";
         internal const string Description = "Keeps the lobby together when the host's game freezes for a while: everyone stays connected longer, friends see a warning, the host gets a low-memory warning, and freezes are recorded.";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, HostWarning, MemoryWarning, FreeInOrbit, Record, MathProblems, FreezeGuests;
-        internal static ConfigEntry<int> StayConnectedSeconds, LowMemoryMB;
+        internal static ConfigEntry<int> WaitForHostSeconds, WaitForGuestSeconds, LowMemoryMB;
         internal static ConfigEntry<float> WarnAfterSeconds, FreezeSeconds, MathSeconds;
 
         internal static bool On => Enabled == null || Enabled.Value;
@@ -28,9 +28,12 @@ namespace HostLifelineMod
             Log = Logger;
             Enabled = Config.Bind("General", "Enabled", true,
                 "The mod's main switch.");
-            StayConnectedSeconds = Config.Bind("Connection", "StayConnectedSeconds", 60, new ConfigDescription(
-                "How long the game keeps a connection open while the other side says nothing, in seconds. The game's own wait is 10 s over Steam and 30 s over LAN, so a host whose game freezes longer than that drops the whole lobby. Each player's own setting counts for their side, so everyone should have the mod. Takes effect at the next host or join.",
+            WaitForHostSeconds = Config.Bind("Connection", "WaitForHostSeconds", 60, new ConfigDescription(
+                "When you're a guest: how long your game stays connected while the host's game says nothing, in seconds. The game's own wait is 10 s over Steam and 30 s over LAN, so a host whose game freezes longer than that drops the whole lobby. Takes effect at the next join.",
                 new AcceptableValueRange<int>(10, 300)));
+            WaitForGuestSeconds = Config.Bind("Connection", "WaitForGuestSeconds", 10, new ConfigDescription(
+                "When you're the host: how long a guest whose game says nothing stays in the lobby, in seconds. 10 is the game's own wait over Steam, so a guest whose game crashed leaves the lobby quickly. Only time your own game is running counts, so your own freezes don't drop anyone. Takes effect at the next host.",
+                new AcceptableValueRange<int>(5, 300)));
             HostWarning = Config.Bind("Warnings", "HostNotRespondingWarning", true,
                 "When you're a guest and the host's game goes silent, show a warning pop-up (the game's own red tip) saying the host is having trouble and to hang on, and another when the host is back.");
             WarnAfterSeconds = Config.Bind("Warnings", "WarnAfterSeconds", 5f, new ConfigDescription(
@@ -55,12 +58,13 @@ namespace HostLifelineMod
                 "How long your game must stop before it counts as a freeze, in seconds.", new AcceptableValueRange<float>(1f, 30f)));
 
             LethalConfigSupport.TryRegister(Config, Description, Logger,
-                "General/Enabled", "Connection/StayConnectedSeconds", "Warnings/HostNotRespondingWarning", "Warnings/WarnAfterSeconds",
+                "General/Enabled", "Warnings/HostNotRespondingWarning", "Warnings/WarnAfterSeconds",
                 "WhileHostIsFrozen/MathProblems", "WhileHostIsFrozen/MathSeconds", "WhileHostIsFrozen/FullFreeze", "Warnings/LowMemoryWarning", "Warnings/LowMemoryMB", "Memory/FreeMemoryInOrbit", "Recorder/RecordFreezes", "Recorder/FreezeSeconds");
             LobbyCompat.TryRegister(Logger);
 
             var harmony = new Harmony(Guid);
             harmony.PatchAll(typeof(Connection));
+            Connection.PatchSteamEnd(harmony);
             Freeze.Patch(harmony);
             Recorder.Start();
             var go = new GameObject("HostLifeline") { hideFlags = HideFlags.HideAndDontSave };

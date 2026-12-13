@@ -7,6 +7,7 @@ You're deep in a run, the host picks something up, their game freezes for fiftee
 Host Lifeline keeps everyone together:
 
 - **Nobody gets kicked for a freeze.** The game normally gives up on a silent host after 10 seconds over Steam (30 over LAN). Host Lifeline waits 60 seconds (your choice, up to 5 minutes), so a frozen host comes back to the same lobby.
+- **Crashed friends don't linger.** The host still lets go of a guest whose game crashed after 10 seconds (your choice), so they vanish from the lobby quickly and can rejoin. The host's own freezes don't count.
 - **Friends know what's happening.** When the host's game stops, guests see a red pop-up: *HOST NOT RESPONDING, hang on, don't leave*. When it runs again: *HOST IS BACK*.
 - **A warning before it happens.** Low on memory, the most common cause of freezes in big modpacks? You get a pop-up telling you to close other programs, and the mod frees unused memory while the ship is in orbit.
 - **Something to do while you wait (optional).** Turn on `MathProblems` and guests get a math problem on screen while the host is frozen: times tables, powers, clean division. Thirty seconds to solve it, then the answer.

@@ -4,14 +4,15 @@ A Lethal Company (v81) BepInEx mod that keeps the lobby together when a player's
 
 **Install on every player.** Each side of a connection uses its own player's setting.
 
-Version 0.2.1 (GitHub pre-release 2026-12-12; not on Thunderstore). Licence: see `LICENSE`.
+Version 0.2.2 (GitHub pre-release 2026-12-12; not on Thunderstore). Licence: see `LICENSE`.
 
 ## What it does
 
-1. **Everyone stays connected longer.** Just before your game hosts or joins, the connection wait is raised to `StayConnectedSeconds` (60 s by default):
-   - Steam: `SteamNetworkingUtils.Timeout` (Steam's "TimeoutConnected", global; Steam's default is 10 s and the game's Facepunch transport never changes it), in a prefix on `FacepunchTransport.StartClient` and `.StartServer`.
-   - LAN: `UnityTransport.DisconnectTimeoutMS` (default 30 s), in a prefix on `UnityTransport.StartClient` and `.StartServer`.
-   - It only ever raises the wait, never lowers it.
+1. **Guests wait out a frozen host; the host lets a crashed guest go quickly.** Just before your game joins, the connection wait is raised to `WaitForHostSeconds` (60 s by default). Just before it hosts, it is set to `WaitForGuestSeconds` (10 s by default, the game's own Steam wait), so a guest whose game crashed leaves the lobby after about 10 s instead of a minute.
+   - Steam: `SteamNetworkingUtils.Timeout` (Steam's "TimeoutConnected"; Steam's default is 10 s and the game's Facepunch transport never changes it), in a prefix on `FacepunchTransport.StartClient` (raised only) and `.StartServer` (set). The value is global to the game, not per connection (Facepunch only exposes the global scope), but a host's game only holds connections to guests and a guest's only the one to the host, so the role decides the wait. The host's drop is Steam's own timeout, so it takes the game's own disconnect path (Steam ends the connection, `FacepunchTransport` raises a Disconnect event, Netcode's `DisconnectEventHandler`, the game's `OnClientDisconnect`). Steam's keep-alives run on Steam's own thread, so a host whose main thread freezes keeps hearing its guests and drops nobody; and a guest standing idle (sending no game messages) is still heard, which is why the mod doesn't kick by its own message timer.
+   - LAN: `UnityTransport.DisconnectTimeoutMS` (default 30 s), in a prefix on `UnityTransport.StartClient` (raised only) and `.StartServer` (set). The LAN transport runs on the main thread and checks timeouts before it reads what arrived, so a postfix on `UnityTransport.CreateDriver` sets the driver's `maxFrameTimeMS` to 1000: its clock moves at most 1 s per frame, and a game's own freeze doesn't count as the other side's silence.
+   - When the host's game loses a guest, the log says which and why: `Dropped silent guest "<name>" (client N, player i): the connection heard nothing for the 10 s wait ...` (Steam: from the end reason, in a prefix on `FacepunchTransport`'s `ISocketManager.OnDisconnected`; LAN: no game message for 80% of the wait), or `Guest ... disconnected` for a normal leave.
+   - `StayConnectedSeconds` (0.2.1 and before) is no longer read; old cfg files get the new keys with their defaults.
 2. **Guests see when the host has stopped.** The host sends a time sync at least once a second (Netcode's `NetworkTimeSystem`, `k_TimeSyncFrequency = 1.0`). Every network event goes through `NetworkConnectionManager.HandleNetworkEvent` (both transports), so a prefix there times the last message. After `WarnAfterSeconds` (5 s) of silence, a guest gets the game's red tip "HOST NOT RESPONDING" (repeated every 8 s with the count), and "HOST IS BACK" when messages arrive again. While the ship is landing the host builds the moon and may go quiet, so that wait is three times longer. If the guest's own game was stopped, the silence doesn't count.
 3. **Low-memory warning.** Every 5 s the free physical memory is read (`GlobalMemoryStatusEx`). Below `LowMemoryMB` (1500 MB), the tip "LOW MEMORY" shows (at most every 5 minutes).
 4. **Freeing memory in orbit.** While memory is low and the ship is in orbit, `Resources.UnloadUnusedAssets` and a garbage collection run once per orbit.
@@ -32,7 +33,8 @@ What it can't do: un-freeze a game. When a computer runs out of memory, the whol
 | Section | Setting | Default | What it does |
 |---|---|---|---|
 | General | Enabled | true | Main switch. |
-| Connection | StayConnectedSeconds | 60 (10-300) | How long a silent connection is kept open. Takes effect at the next host or join. |
+| Connection | WaitForHostSeconds | 60 (10-300) | As a guest: how long a silent host is waited for. Takes effect at the next join. |
+| Connection | WaitForGuestSeconds | 10 (5-300) | As the host: how long a silent guest stays in the lobby. Takes effect at the next host. |
 | Warnings | HostNotRespondingWarning | true | Guests: the "host not responding" and "host is back" tips. |
 | Warnings | WarnAfterSeconds | 5 (2-30) | Host silence before the tip. |
 | WhileHostIsFrozen | MathProblems | false | Guests: math problems on screen while the host is silent. |
@@ -48,9 +50,11 @@ What it can't do: un-freeze a game. When a computer runs out of memory, the whol
 
 | Method | Kind | Why |
 |---|---|---|
-| `Netcode.Transports.Facepunch.FacepunchTransport.StartClient` / `.StartServer` | prefix | Raise Steam's connection wait. |
-| `Unity.Netcode.Transports.UTP.UnityTransport.StartClient` / `.StartServer` | prefix | Raise the LAN connection wait. |
-| `Unity.Netcode.NetworkConnectionManager.HandleNetworkEvent` (internal) | prefix | Time the last message received; let go of the full freeze when the host speaks again. |
+| `Netcode.Transports.Facepunch.FacepunchTransport.StartClient` / `.StartServer` | prefix | Set Steam's connection wait (guest: WaitForHostSeconds; host: WaitForGuestSeconds). |
+| `Unity.Netcode.Transports.UTP.UnityTransport.StartClient` / `.StartServer` | prefix | Set the LAN connection wait. |
+| `UnityTransport.CreateDriver` | postfix | LAN clock moves at most 1 s per frame, so a game's own freeze isn't counted as silence. |
+| `FacepunchTransport.Steamworks.ISocketManager.OnDisconnected` (explicit interface method) | prefix | Note guests Steam dropped for silence, for the log. |
+| `Unity.Netcode.NetworkConnectionManager.HandleNetworkEvent` (internal) | prefix | Time the last message received (per guest on the host); log a guest leaving; let go of the full freeze when the host speaks again. |
 | `GameNetcodeStuff.PlayerControllerB.Update` | prefix | Full freeze: skipped for the held local player only. |
 | `PlayerControllerB.AllowPlayerDeath` | postfix | Full freeze: false for the held local player. |
 | `PlayerControllerB.DamagePlayer` / `.KillPlayer` | prefix | Full freeze: do nothing for the held local player. |
