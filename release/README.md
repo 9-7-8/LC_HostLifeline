@@ -19,4 +19,4 @@ All settings are in **LethalConfig**. Pop-ups use the game's own tips.
 
 ## Testing
 
-Tested with two copies of the game over LAN: the host froze for 40 seconds and the guest stayed in the lobby (without the mod, the guest was kicked at 30 seconds). Not yet played by two people over Steam.
+Tested with two copies of the game over LAN: the host froze for 40 seconds and the guest stayed in the lobby (without the mod, the guest was kicked at 30 seconds). The math problems and the full freeze were tested the same way: the guest got the problems, was held still and couldn't be hurt until the host came back. Not yet played by two people over Steam.
