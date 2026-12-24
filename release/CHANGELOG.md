@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.3
+- Math problems come faster: a new problem every 5 s instead of 30 s (`MathSeconds` default 5), and its answer shows for 2 s instead of 6. A config still holding the old default of 30 moves to 5 by itself once.
+
 ## 0.2.2
 - A guest whose game crashed now leaves the lobby after about 10 s instead of a minute. The one connection wait is split in two: `WaitForHostSeconds` (60 s, how long a guest waits for a silent host) and `WaitForGuestSeconds` (10 s, the game's own Steam wait: how long the host keeps a silent guest). New keys, so existing cfg files get these defaults; the old `StayConnectedSeconds` is no longer used.
 - The host's own freezes don't count toward a guest's wait (over Steam, Steam's own thread keeps hearing the guests; over LAN, the transport's clock now moves at most 1 s per frame).

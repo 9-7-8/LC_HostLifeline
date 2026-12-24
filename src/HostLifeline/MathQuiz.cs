@@ -85,12 +85,12 @@ namespace HostLifelineMod
     }
 
     /// <summary>The math problems (setting MathProblems, off by default): while the host's game is stopped, a guest sees a
-    /// problem at the top of the screen for MathSeconds (30 s), then its answer for a few seconds, then the next one. When the
+    /// problem at the top of the screen for MathSeconds (5 s), then its answer for a few seconds, then the next one. When the
     /// host is back, the problem on screen shows its answer and the panel goes away. Its own overlay canvas, in the game's HUD
     /// font; hidden while the pause menu is open.</summary>
     internal sealed class MathQuiz : MonoBehaviour
     {
-        const float AnswerSeconds = 6f, BackSeconds = 5f;
+        const float AnswerSeconds = 2f, BackSeconds = 5f;
         internal static MathQuiz Instance;
         /// <summary>Set by Watch every frame: the host is silent and the setting is on.</summary>
         internal bool Waiting;
