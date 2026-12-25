@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.4
+- Lighter while nothing is wrong: the freeze recorder no longer builds a line of text every frame and for every log line the game writes. It keeps what it needs and writes the text only when a freeze is recorded. The freeze file reads the same; "what the game was doing" can be up to a second old.
+
 ## 0.2.3
 - Math problems come faster: a new problem every 5 s instead of 30 s (`MathSeconds` default 5), and its answer shows for 2 s instead of 6. A config still holding the old default of 30 moves to 5 by itself once.
 

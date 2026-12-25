@@ -10,10 +10,10 @@ namespace HostLifelineMod
     /// froze for a long time. Every pop-up is the game's own tip (HUDManager.DisplayTip), in its red warning look.</summary>
     internal sealed class Watch : MonoBehaviour
     {
-        const float RepeatSeconds = 8f, MemoryEverySeconds = 5f, MemoryWarnGap = 300f, OwnFreezeTipSeconds = 10f;
+        const float RepeatSeconds = 8f, MemoryEverySeconds = 5f, MemoryWarnGap = 300f, OwnFreezeTipSeconds = 10f, DoingEverySeconds = 1f;
         internal static Watch Instance;
         bool hostSilent;
-        float silentRepeatAt, memoryAt, memoryWarnAt = -999f;
+        float silentRepeatAt, memoryAt, doingAt, memoryWarnAt = -999f;
         bool freedThisOrbit;
         float menuSeen = -1f;
         internal int FreeMB = -1;
@@ -40,7 +40,8 @@ namespace HostLifelineMod
             var nm = NetworkManager.Singleton;
             var sor = StartOfRound.Instance;
             Recorder.Hosting = nm != null && nm.IsServer;
-            Recorder.Doing = Doing(sor);
+            // once a second, not every frame (0.2.4): it's only read when a freeze is written
+            if (now >= doingAt) { doingAt = now + DoingEverySeconds; Recorder.Doing = Doing(sor); }
             if (!Recorder.Armed && GameNetworkManager.Instance != null)
             {
                 if (menuSeen < 0f) menuSeen = now;

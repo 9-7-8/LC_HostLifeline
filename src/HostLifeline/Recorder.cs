@@ -20,7 +20,30 @@ namespace HostLifelineMod
         internal static volatile bool Hosting;
         /// <summary>Set once the main menu has been up for a few seconds: start-up loading isn't a freeze.</summary>
         internal static volatile bool Armed;
-        static readonly Queue<string> tail = new Queue<string>();
+        /// <summary>A log line as it came in. It's only put together as text when a freeze is written (0.2.4), not for every
+        /// line the game logs.</summary>
+        readonly struct Line
+        {
+            const int MaxLength = 300;
+            readonly LogLevel level; readonly string source, data;
+
+            internal Line(LogEventArgs e)
+            {
+                level = e.Level; source = e.Source.SourceName;
+                // text is kept as it is; anything else is turned into text now, on the thread that logged it
+                data = e.Data as string ?? e.Data?.ToString() ?? "";
+                if (data.Length > MaxLength) data = data.Substring(0, MaxLength);   // never hold on to a huge line
+            }
+
+            public override string ToString()
+            {
+                string line = $"[{level,-7}:{source}] {data}";
+                if (line.Length > MaxLength) line = line.Substring(0, MaxLength) + "...";
+                return line.Replace('\n', ' ').Replace('\r', ' ');
+            }
+        }
+
+        static readonly Queue<Line> tail = new Queue<Line>(TailLines + 1);
         const int TailLines = 25;
         internal static string File => Path.Combine(Paths.BepInExRootPath, "HostLifeline-freezes.txt");
         internal static int Written;
@@ -50,7 +73,7 @@ namespace HostLifelineMod
                         sb.Append($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} the game stopped (no frame for {s:0.0} s). Free memory {FreeMB()} MB. ")
                           .Append(Hosting ? "Hosting. " : "Not hosting. ").Append("Doing: ").Append(Doing).Append('\n')
                           .Append("  Last log lines before it:\n");
-                        lock (tail) foreach (var l in tail) sb.Append("    ").Append(l).Append('\n');
+                        lock (tail) foreach (var l in tail) sb.Append("    ").Append(l.ToString()).Append('\n');
                         Append(sb.ToString());
                     }
                     else if (stuck && s < 1.0)
@@ -73,9 +96,8 @@ namespace HostLifelineMod
         {
             public void LogEvent(object sender, LogEventArgs e)
             {
-                string line = $"[{e.Level,-7}:{e.Source.SourceName}] {e.Data}";
-                if (line.Length > 300) line = line.Substring(0, 300) + "...";
-                lock (tail) { tail.Enqueue(line.Replace('\n', ' ').Replace('\r', ' ')); while (tail.Count > TailLines) tail.Dequeue(); }
+                var line = new Line(e);
+                lock (tail) { tail.Enqueue(line); while (tail.Count > TailLines) tail.Dequeue(); }
             }
             public void Dispose() { }
         }

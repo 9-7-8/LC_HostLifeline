@@ -14,7 +14,7 @@ namespace HostLifelineMod
     [BepInDependency(LobbyCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.hostlifeline", Name = "Host Lifeline", Version = "0.2.3";
+        public const string Guid = "nine78.hostlifeline", Name = "Host Lifeline", Version = "0.2.4";
         internal const string Description = "Keeps the lobby together when the host's game freezes for a while: everyone stays connected longer, friends see a warning, the host gets a low-memory warning, and freezes are recorded.";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, HostWarning, MemoryWarning, FreeInOrbit, Record, MathProblems, FreezeGuests;
