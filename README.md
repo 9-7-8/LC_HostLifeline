@@ -4,7 +4,7 @@ A Lethal Company (v81) BepInEx mod that keeps the lobby together when a player's
 
 **Install on every player.** Each side of a connection uses its own player's setting.
 
-Version 0.2.2 (GitHub pre-release 2026-12-12; not on Thunderstore). Licence: see `LICENSE`.
+Version 0.2.5 (newest GitHub pre-release: 0.2.4; not on Thunderstore). Licence: see `LICENSE`.
 
 ## What it does
 
@@ -38,7 +38,7 @@ What it can't do: un-freeze a game. When a computer runs out of memory, the whol
 | Warnings | HostNotRespondingWarning | true | Guests: the "host not responding" and "host is back" tips. |
 | Warnings | WarnAfterSeconds | 5 (2-30) | Host silence before the tip. |
 | WhileHostIsFrozen | MathProblems | false | Guests: math problems on screen while the host is silent. |
-| WhileHostIsFrozen | MathSeconds | 30 (5-120) | How long each problem shows before its answer. |
+| WhileHostIsFrozen | MathSeconds | 5 (5-120) | How long each problem shows before its answer. |
 | WhileHostIsFrozen | FullFreeze | false | Guests: hold your player, block all damage and death, and pause your side of monsters and traps while the host is silent. |
 | Warnings | LowMemoryWarning | true | The low-memory tip. |
 | Warnings | LowMemoryMB | 1500 | Free memory below which it warns and frees memory in orbit. |

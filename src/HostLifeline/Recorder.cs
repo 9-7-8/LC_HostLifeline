@@ -20,7 +20,7 @@ namespace HostLifelineMod
         internal static volatile bool Hosting;
         /// <summary>Set once the main menu has been up for a few seconds: start-up loading isn't a freeze.</summary>
         internal static volatile bool Armed;
-        /// <summary>A log line as it came in. It's only put together as text when a freeze is written (0.2.4), not for every
+        /// <summary>A log line as it came in. It's only put together as text when a freeze is written, not for every
         /// line the game logs.</summary>
         readonly struct Line
         {
@@ -43,8 +43,13 @@ namespace HostLifelineMod
             }
         }
 
-        static readonly Queue<Line> tail = new Queue<Line>(TailLines + 1);
         const int TailLines = 25;
+        /// <summary>How often the watchdog thread looks at the last beat.</summary>
+        const int CheckEveryMs = 500;
+        /// <summary>A beat this fresh, in seconds, means the game runs again.</summary>
+        const double RunningAgainSeconds = 1.0;
+        const int BytesPerMB = 1024 * 1024;
+        static readonly Queue<Line> tail = new Queue<Line>(TailLines + 1);
         internal static string File => Path.Combine(Paths.BepInExRootPath, "HostLifeline-freezes.txt");
         internal static int Written;
 
@@ -61,7 +66,7 @@ namespace HostLifelineMod
             bool stuck = false;
             while (true)
             {
-                Thread.Sleep(500);
+                Thread.Sleep(CheckEveryMs);
                 try
                 {
                     double s = TimeSpan.FromTicks(DateTime.UtcNow.Ticks - Interlocked.Read(ref lastBeat)).TotalSeconds;
@@ -76,13 +81,13 @@ namespace HostLifelineMod
                         lock (tail) foreach (var l in tail) sb.Append("    ").Append(l.ToString()).Append('\n');
                         Append(sb.ToString());
                     }
-                    else if (stuck && s < 1.0)
+                    else if (stuck && s < RunningAgainSeconds)
                     {
                         stuck = false;
                         Append($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} running again. Free memory {FreeMB()} MB.\n\n");
                     }
                 }
-                catch { }
+                catch { /* a full disk or a locked file: the watchdog keeps running and tries again at the next freeze (no logging from this thread) */ }
             }
         }
 
@@ -99,7 +104,7 @@ namespace HostLifelineMod
                 var line = new Line(e);
                 lock (tail) { tail.Enqueue(line); while (tail.Count > TailLines) tail.Dequeue(); }
             }
-            public void Dispose() { }
+            public void Dispose() { }   // nothing to let go of
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -118,9 +123,9 @@ namespace HostLifelineMod
             try
             {
                 var m = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
-                return GlobalMemoryStatusEx(ref m) ? (int)(m.AvailPhys / (1024 * 1024)) : -1;
+                return GlobalMemoryStatusEx(ref m) ? (int)(m.AvailPhys / BytesPerMB) : -1;
             }
-            catch { return -1; }
+            catch { return -1; }   // not Windows (Proton, for example): -1 means "unknown" to every caller
         }
     }
 }

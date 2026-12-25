@@ -55,31 +55,31 @@ namespace HostLifelineMod
             switch (r.Next(3))
             {
                 case 0:
-                {
-                    int a = r.Next(2, 10), b = r.Next(2, 10);
-                    return new Problem { Kind = Problem.Op.Times, A = a, B = b, Answer = a * b };
-                }
-                case 1:
-                {
-                    int a = r.Next(2, 10), b = r.Next(2, MaxPower[a] + 1);
-                    long v = 1;
-                    for (int i = 0; i < b; i++) v *= a;
-                    return new Problem { Kind = Problem.Op.Power, A = a, B = b, Answer = v };
-                }
-                default:
-                {
-                    int digits = r.Next(1, 4);
-                    int lo = digits == 1 ? 1 : digits == 2 ? 10 : 100, hi = lo * 10 - 1;
-                    if (digits == 1) hi = 9;
-                    while (true)
                     {
-                        int d = r.Next(2, 13);
-                        int qMin = Math.Max(2, (lo + d - 1) / d), qMax = hi / d;
-                        if (qMin > qMax) continue;
-                        int q = r.Next(qMin, qMax + 1);
-                        return new Problem { Kind = Problem.Op.Divide, A = d * q, B = d, Answer = q };
+                        int a = r.Next(2, 10), b = r.Next(2, 10);
+                        return new Problem { Kind = Problem.Op.Times, A = a, B = b, Answer = a * b };
                     }
-                }
+                case 1:
+                    {
+                        int a = r.Next(2, 10), b = r.Next(2, MaxPower[a] + 1);
+                        long v = 1;
+                        for (int i = 0; i < b; i++) v *= a;
+                        return new Problem { Kind = Problem.Op.Power, A = a, B = b, Answer = v };
+                    }
+                default:
+                    {
+                        int digits = r.Next(1, 4);
+                        int lo = digits == 1 ? 1 : digits == 2 ? 10 : 100, hi = lo * 10 - 1;
+                        if (digits == 1) hi = 9;
+                        while (true)
+                        {
+                            int d = r.Next(2, 13);
+                            int qMin = Math.Max(2, (lo + d - 1) / d), qMax = hi / d;
+                            if (qMin > qMax) continue;
+                            int q = r.Next(qMin, qMax + 1);
+                            return new Problem { Kind = Problem.Op.Divide, A = d * q, B = d, Answer = q };
+                        }
+                    }
             }
         }
     }
@@ -227,7 +227,7 @@ namespace HostLifelineMod
                 if (f != null && !f.HasCharacter('×', true)) times = "x";
                 if (f != null && !f.HasCharacter('÷', true)) divide = "/";
             }
-            catch (Exception) { times = "x"; divide = "/"; }
+            catch (Exception) { times = "x"; divide = "/"; }   // a font that can't be asked: the plain signs always exist
             canvas.SetActive(false);
             return true;
         }

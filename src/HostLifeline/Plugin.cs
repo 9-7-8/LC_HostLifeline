@@ -14,7 +14,7 @@ namespace HostLifelineMod
     [BepInDependency(LobbyCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
-        public const string Guid = "nine78.hostlifeline", Name = "Host Lifeline", Version = "0.2.4";
+        public const string Guid = "nine78.hostlifeline", Name = "Host Lifeline", Version = "0.2.5";
         internal const string Description = "Keeps the lobby together when the host's game freezes for a while: everyone stays connected longer, friends see a warning, the host gets a low-memory warning, and freezes are recorded.";
         internal static ManualLogSource Log;
         internal static ConfigEntry<bool> Enabled, HostWarning, MemoryWarning, FreeInOrbit, Record, MathProblems, FreezeGuests;
@@ -22,6 +22,9 @@ namespace HostLifelineMod
         internal static ConfigEntry<float> WarnAfterSeconds, FreezeSeconds, MathSeconds;
 
         internal static bool On => Enabled == null || Enabled.Value;
+
+        /// <summary>MathSeconds' default in the first versions that had it.</summary>
+        const float OldMathSeconds = 30f;
 
         void Awake()
         {
@@ -43,8 +46,8 @@ namespace HostLifelineMod
                 "When you're a guest and the host's game has stopped (after WarnAfterSeconds of silence), show math problems at the top of the screen to pass the time: single-digit multiplication, a single digit to a single-digit power, or division that comes out whole (a one- to three-digit number divided by 2-12). Every answer is a whole number of at most three digits (999 or less). Each shows for MathSeconds, then its answer. They stop when the host is back.");
             MathSeconds = Config.Bind("WhileHostIsFrozen", "MathSeconds", 5f, new ConfigDescription(
                 "How long each math problem shows before its answer, in seconds.", new AcceptableValueRange<float>(5f, 120f)));
-            // 0.2.3: the default went from 30 s to 5 s. A cfg still holding the old default moves to 5 once.
-            if (Mathf.Approximately(MathSeconds.Value, 30f)) { MathSeconds.Value = 5f; Logger.LogInfo("MathSeconds was the old default (30 s); now 5 s."); }
+            // 30 s was the default once. A cfg still holding it moves to today's default, so old installs get the faster problems.
+            if (Mathf.Approximately(MathSeconds.Value, OldMathSeconds)) { MathSeconds.Value = 5f; Logger.LogInfo("MathSeconds was the old default (30 s); now 5 s."); }
             FreezeGuests = Config.Bind("WhileHostIsFrozen", "FullFreeze", false,
                 "When you're a guest and the host's game has stopped (after WarnAfterSeconds of silence), freeze your side of the game so nobody can die or get hurt while waiting: your player stands still (no walking, falling, jumping or using items; the menu still opens), no damage or death can happen to you (fall damage, monsters, traps), and your side of the monsters, turrets and spike traps stands still. It lets go the moment the host's game sends again. Nothing the host knows about is changed, so nothing gets out of step.");
             MemoryWarning = Config.Bind("Warnings", "LowMemoryWarning", true,

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.5
+- Code clean-up; no change in behaviour.
+
 ## 0.2.4
 - Lighter while nothing is wrong: the freeze recorder no longer builds a line of text every frame and for every log line the game writes. It keeps what it needs and writes the text only when a freeze is recorded. The freeze file reads the same; "what the game was doing" can be up to a second old.
 

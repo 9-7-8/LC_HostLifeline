@@ -100,7 +100,7 @@ namespace HostLifelineMod
                         var a = e.agent;
                         if (a != null && a.enabled && a.isOnNavMesh && !a.isStopped) { a.isStopped = true; stopped.Add(a); }
                     }
-                    catch (Exception) { }
+                    catch (Exception) { /* an agent that went away mid-loop: nothing to stop */ }
                 }
                 foreach (var b in UnityEngine.Object.FindObjectsOfType<Turret>()) Pause(b);
                 foreach (var b in UnityEngine.Object.FindObjectsOfType<SpikeRoofTrap>()) Pause(b);
@@ -126,12 +126,12 @@ namespace HostLifelineMod
             foreach (var b in paused)
             {
                 try { if (b != null) { b.enabled = true; back++; } }
-                catch (Exception) { }
+                catch (Exception) { /* one broken monster must not keep the rest paused */ }
             }
             foreach (var a in stopped)
             {
                 try { if (a != null && a.enabled && a.isOnNavMesh) a.isStopped = false; }
-                catch (Exception) { }
+                catch (Exception) { /* an agent that left the navmesh while held: nothing to start again */ }
             }
             paused.Clear();
             stopped.Clear();

@@ -33,8 +33,14 @@ namespace HostLifelineMod
         /// <summary>A host over Steam: guests whose connection Steam ended because it heard nothing for the wait.</summary>
         static readonly HashSet<ulong> steamTimedOut = new HashSet<ulong>();
 
-        static int HostMs => Mathf.Clamp(Plugin.WaitForHostSeconds.Value, 10, 300) * 1000;
-        static int GuestMs => Mathf.Clamp(Plugin.WaitForGuestSeconds.Value, 5, 300) * 1000;
+        const int MsPerSecond = 1000;
+        /// <summary>The LAN transport's clock moves at most this far per frame (see <see cref="LanClock"/>).</summary>
+        const int LanMaxFrameMs = 1000;
+        /// <summary>Over LAN the transport doesn't say why a guest went: silent for this share of the wait counts as dropped.</summary>
+        const float LanSilentShare = 0.8f;
+
+        static int HostMs => Mathf.Clamp(Plugin.WaitForHostSeconds.Value, 10, 300) * MsPerSecond;
+        static int GuestMs => Mathf.Clamp(Plugin.WaitForGuestSeconds.Value, 5, 300) * MsPerSecond;
 
         static void Steam(bool hosting)
         {
@@ -46,7 +52,7 @@ namespace HostLifelineMod
                 if (hosting) SteamNetworkingUtils.Timeout = GuestMs;
                 else if (before < HostMs) SteamNetworkingUtils.Timeout = HostMs;
                 SteamTimeoutSet = SteamNetworkingUtils.Timeout;
-                Plugin.Log.LogInfo($"Steam connection wait for {(hosting ? "hosting (silent guests)" : "joining (a silent host)")}: {before / 1000} s -> {SteamTimeoutSet / 1000} s");
+                Plugin.Log.LogInfo($"Steam connection wait for {(hosting ? "hosting (silent guests)" : "joining (a silent host)")}: {before / MsPerSecond} s -> {SteamTimeoutSet / MsPerSecond} s");
             }
             catch (Exception e) { Plugin.Log.LogWarning("Couldn't set Steam's connection wait: " + e.Message); }
         }
@@ -60,11 +66,12 @@ namespace HostLifelineMod
                 if (hosting) t.DisconnectTimeoutMS = GuestMs;
                 else if (before < HostMs) t.DisconnectTimeoutMS = HostMs;
                 LanTimeoutSet = t.DisconnectTimeoutMS;
-                Plugin.Log.LogInfo($"LAN connection wait for {(hosting ? "hosting (silent guests)" : "joining (a silent host)")}: {before / 1000} s -> {LanTimeoutSet / 1000} s");
+                Plugin.Log.LogInfo($"LAN connection wait for {(hosting ? "hosting (silent guests)" : "joining (a silent host)")}: {before / MsPerSecond} s -> {LanTimeoutSet / MsPerSecond} s");
             }
             catch (Exception e) { Plugin.Log.LogWarning("Couldn't set the LAN connection wait: " + e.Message); }
         }
 
+        // The four Start patches: the wait has to be in place before the transport opens its connection.
         [HarmonyPatch(typeof(FacepunchTransport), nameof(FacepunchTransport.StartClient)), HarmonyPrefix]
         static void SteamJoin() => Steam(false);
 
@@ -86,11 +93,13 @@ namespace HostLifelineMod
             if (!Plugin.On) return;
             try
             {
-                if (driver.m_NetworkParams.config.maxFrameTimeMS <= 0) driver.m_NetworkParams.config.maxFrameTimeMS = 1000;
+                if (driver.m_NetworkParams.config.maxFrameTimeMS <= 0) driver.m_NetworkParams.config.maxFrameTimeMS = LanMaxFrameMs;
             }
             catch (Exception e) { Plugin.Log.LogWarning("Couldn't hold the LAN clock during freezes: " + e.Message); }
         }
 
+        /// <summary>Every network event of both transports comes through here (Facepunch delivers by callbacks, so its
+        /// PollEvent can't be timed), which makes it the one place to time the last message.</summary>
         [HarmonyPatch(typeof(NetworkConnectionManager), "HandleNetworkEvent"), HarmonyPrefix]
         static void Heard(NetworkConnectionManager __instance, NetworkEvent networkEvent, ulong transportClientId)
         {
@@ -123,7 +132,7 @@ namespace HostLifelineMod
                     who = $"\"{sor.allPlayerScripts[i].playerUsername}\" (client {clientId}, player {i})";
                 // Steam says so itself; over LAN, a guest silent for most of the wait (counting only time this game ran)
                 bool steam = cm.NetworkManager.NetworkConfig.NetworkTransport is FacepunchTransport;
-                bool timedOut = steam ? steamTimedOut.Remove(transportId) : silence >= Plugin.WaitForGuestSeconds.Value * 0.8f;
+                bool timedOut = steam ? steamTimedOut.Remove(transportId) : silence >= Plugin.WaitForGuestSeconds.Value * LanSilentShare;
                 if (timedOut)
                 {
                     GuestsDropped++;
@@ -162,7 +171,7 @@ namespace HostLifelineMod
                 if (info.State == Steamworks.ConnectionState.ProblemDetectedLocally || info.EndReason == NetConnectionEnd.Misc_Timeout)
                     steamTimedOut.Add(connection.Id);
             }
-            catch { }
+            catch { /* only the wording of a log line depends on this; never break Steam's own disconnect handling */ }
         }
     }
 }

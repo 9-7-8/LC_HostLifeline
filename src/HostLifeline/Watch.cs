@@ -11,6 +11,14 @@ namespace HostLifelineMod
     internal sealed class Watch : MonoBehaviour
     {
         const float RepeatSeconds = 8f, MemoryEverySeconds = 5f, MemoryWarnGap = 300f, OwnFreezeTipSeconds = 10f, DoingEverySeconds = 1f;
+        /// <summary>The main menu must have been up this long before a stop counts as a freeze (start-up loading isn't one).</summary>
+        const float ArmAfterMenuSeconds = 5f;
+        /// <summary>A frame longer than this means our own game was stopped, so silence during it isn't the host's.</summary>
+        const float OwnStopSeconds = 1f;
+        /// <summary>While the ship lands the host builds the moon and may go quiet: the warning waits this many times longer.</summary>
+        const float LandingWaitFactor = 3f;
+        /// <summary>The host counts as back once a message is this fresh.</summary>
+        const float HeardAgainSeconds = 1f;
         internal static Watch Instance;
         bool hostSilent;
         float silentRepeatAt, memoryAt, doingAt, memoryWarnAt = -999f;
@@ -40,18 +48,18 @@ namespace HostLifelineMod
             var nm = NetworkManager.Singleton;
             var sor = StartOfRound.Instance;
             Recorder.Hosting = nm != null && nm.IsServer;
-            // once a second, not every frame (0.2.4): it's only read when a freeze is written
+            // once a second, not every frame: it's only read when a freeze is written
             if (now >= doingAt) { doingAt = now + DoingEverySeconds; Recorder.Doing = Doing(sor); }
             if (!Recorder.Armed && GameNetworkManager.Instance != null)
             {
                 if (menuSeen < 0f) menuSeen = now;
-                else if (now - menuSeen > 5f) Recorder.Armed = true;
+                else if (now - menuSeen > ArmAfterMenuSeconds) Recorder.Armed = true;
             }
             try
             {
                 if (Recorder.Armed && dt > Plugin.FreezeSeconds.Value) OwnFreeze(dt);
                 // our own game was stopped: it heard nothing because it wasn't listening, not because the host went quiet
-                if (dt > 1f) Connection.OwnFreeze(dt);
+                if (dt > OwnStopSeconds) Connection.OwnFreeze(dt);
                 Guest(nm, sor, now);
                 if (now >= memoryAt) { memoryAt = now + MemoryEverySeconds; Memory(sor); }
                 if (sor != null && !sor.inShipPhase) freedThisOrbit = false;
@@ -85,7 +93,7 @@ namespace HostLifelineMod
             float silence = now - Connection.LastHeard;
             LongestSilence = Mathf.Max(LongestSilence, silence);
             bool landing = !sor.inShipPhase && !sor.shipHasLanded;
-            float warn = Plugin.WarnAfterSeconds.Value * (landing ? 3f : 1f);
+            float warn = Plugin.WarnAfterSeconds.Value * (landing ? LandingWaitFactor : 1f);
             if (silence > warn)
             {
                 if (!hostSilent || now >= silentRepeatAt)
@@ -101,7 +109,7 @@ namespace HostLifelineMod
                 }
                 Waiting(true);
             }
-            else if (hostSilent && silence < 1f)
+            else if (hostSilent && silence < HeardAgainSeconds)
             {
                 hostSilent = false;
                 if (Plugin.HostWarning.Value)
